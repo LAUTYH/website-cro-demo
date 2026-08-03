@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #000000;
+  --color-surface: #0b0b0c;
+  --color-line: #1f1f22;
+  --color-fg: #ffffff;
+  --color-muted: #8a8a8e;
+  --color-accent: #e50914;
+
+  --font-display: var(--font-archivo-black);
+  --font-sans: var(--font-archivo);
+}
+
+/* `overflow-x: clip` también en <html>: elementos fixed o transformados (nav,
+   pins de ScrollTrigger, tilts 3D) escapan al clip del body y hacían scrollear
+   al documento en horizontal (franja negra en mobile). `clip` no crea contenedor
+   de scroll, así que no rompe las medidas verticales de ScrollTrigger. */
+html {
+  overflow-x: clip;
+  /* Nav fijo (~5rem) + AnnouncementBar (h-9 = 2.25rem): sin esto las anclas
+     dejan la sección tapada debajo de ambos. */
+  scroll-padding-top: 7.25rem;
+}
+
+/* En touch no corre Lenis (ver SmoothScroll), así que el desplazamiento suave de
+   las anclas lo hace el navegador. En desktop NO se pone: pelearía con Lenis. */
+@media (pointer: coarse) and (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  /* El collage del shop y la franja de fotos desbordan a propósito.
+     `clip` y no `hidden`: hidden fuerza overflow-y a auto y convierte al body en
+     contenedor de scroll, y ahí ScrollTrigger mide contra el alto de toda la
+     página en vez del de cada sección. `clip` recorta sin crear scroller. */
+  overflow-x: clip;
+}
+
+/* Los elementos animados arrancan visibles: si el JS falla, el contenido
+   igual se lee. GSAP los oculta al montar y los revela con ScrollTrigger. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---- Cursor custom (CustomCursor.tsx) ----
+   Punto rojo en la posición exacta + anillo que lo persigue con un leve delay. */
+.cursor-dot,
+.cursor-ring {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 100;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+}
+.cursor-dot {
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 9999px;
+  background: var(--color-accent);
+}
+.cursor-ring {
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border-radius: 9999px;
+  border: 1.5px solid var(--color-accent);
+  box-shadow: 0 0 12px rgba(229, 9, 20, 0.5);
+  transition: width 0.25s ease, height 0.25s ease, margin 0.25s ease,
+    background-color 0.25s ease;
+}
+.cursor-ring.cursor-ring--active {
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+}
+/* Oculta el cursor nativo sólo cuando el custom está activo y hay puntero fino. */
+@media (pointer: fine) {
+  .has-custom-cursor,
+  .has-custom-cursor * {
+    cursor: none !important;
+  }
+}
+/* En touch no existe el cursor custom. */
+@media (pointer: coarse) {
+  .cursor-dot,
+  .cursor-ring {
+    display: none;
+  }
+}
