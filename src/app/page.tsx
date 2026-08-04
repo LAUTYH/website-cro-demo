@@ -1,3 +1,4 @@
+import { HeroIntro } from "@/components/HeroIntro";
 import { AnnouncementBar } from "@/components/AnnouncementBar";
 import { Nav } from "@/components/sections/Nav";
 import { Hero } from "@/components/sections/Hero";
@@ -15,6 +16,7 @@ import { Footer } from "@/components/sections/Footer";
 export default function Home() {
   return (
     <>
+      <HeroIntro />
       <AnnouncementBar />
       <Nav />
       <main className="flex-1">

@@ -2,12 +2,6 @@ import type { SiteConfig } from "@/types";
 
 export const site: SiteConfig = {
   artist: "C.R.O",
-  tagline: "Malos cantores",
-  // Portada: figura recortada de C.R.O. sobre fondo TRANSPARENTE (PNG, 639×850,
-  // recorte ajustado). Se ancla a la derecha con object-contain y detrás se ve el
-  // enjambre de murciélagos WebGL. Si la reemplazás por una con fondo, se rompe el
-  // encuadre (mirá HeroPortrait y HeroCanvas).
-  heroImage: "/portada/cro-png-sin-fondo.png",
   nav: [
     { key: "home", href: "#home" },
     { key: "novedades", href: "#novedades" },

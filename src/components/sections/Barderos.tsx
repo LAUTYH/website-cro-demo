@@ -31,7 +31,7 @@ export function Barderos() {
               Bardero$
             </h2>
             <p className="mt-7 font-display text-2xl uppercase leading-tight text-fg/90 md:text-3xl">
-              «Esto no es música»
+              Esto no es música
             </p>
 
             <div className="mt-9 flex flex-wrap justify-center gap-4 lg:justify-start">
@@ -44,7 +44,7 @@ export function Barderos() {
                 {t("bard.releases")}
               </a>
               <a
-                href="https://estilocabron.store/"
+                href="https://estilocabron.com/"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center rounded-full border border-fg px-8 py-3 text-[11px] font-bold uppercase tracking-[0.14em] transition-colors hover:bg-fg hover:text-bg"

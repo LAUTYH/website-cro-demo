@@ -42,6 +42,39 @@ body {
   overflow-x: clip;
 }
 
+/* ---- Póster del hero, por CSS y no por JS ----
+   Va en pareja con los dos `<source media>` del `<video>` en Hero.tsx: vertical en
+   mobile, horizontal de md para arriba. Es CSS y no un atributo `poster` porque
+   `poster` es uno solo y elegirlo por JS llega tarde — el HTML del servidor traía
+   el horizontal y en un celular se veía un instante el encuadre equivocado, justo
+   en el primer frame de la página. El navegador no descarga el fondo de la media
+   query que no aplica, así que tampoco se baja de más.
+   Si cambiás el breakpoint, cambialo también en MOBILE_QUERY y en los <source>. */
+.hero-poster {
+  background-image: url("/hero/hero-mobile-poster.jpg");
+  background-size: cover;
+  background-position: center;
+}
+@media (min-width: 768px) {
+  .hero-poster {
+    background-image: url("/hero/hero-poster.jpg");
+  }
+}
+
+/* ---- Sin arrastre de imágenes ni links ----
+   Evita el "fantasma" de arrastre y que se puedan soltar los assets en otra
+   pestaña o en el escritorio. `-webkit-user-drag` es propietaria de WebKit
+   (Chrome/Safari): Firefox la ignora, por eso ADEMÁS hay un listener global de
+   `dragstart` en NoDrag.tsx. Las dos capas son necesarias, no redundantes.
+   `draggable="false"` en el HTML no sirve como regla global: no es estilable. */
+img,
+a,
+video,
+svg,
+canvas {
+  -webkit-user-drag: none;
+}
+
 /* Los elementos animados arrancan visibles: si el JS falla, el contenido
    igual se lee. GSAP los oculta al montar y los revela con ScrollTrigger. */
 @media (prefers-reduced-motion: reduce) {

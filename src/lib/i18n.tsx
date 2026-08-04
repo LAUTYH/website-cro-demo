@@ -28,11 +28,11 @@ const es: Messages = {
   "ann.text": "Visitá la tienda oficial · 20% de descuento con el código",
   "ann.code": "MALVINAS",
   // Hero
-  "hero.tagline": "Malos cantores",
   "hero.play": "Reproducir video",
   "hero.pause": "Pausar video",
   "hero.mute": "Silenciar",
   "hero.unmute": "Activar sonido",
+  "hero.volume": "Volumen",
   // Novedades (show)
   "nov.eyebrow": "Próximo show",
   "nov.dateLocation": "30 de octubre de 2026 · Buenos Aires, Argentina",
@@ -121,11 +121,11 @@ const en: Messages = {
   "ann.text": "Visit the official store · 20% off with code",
   "ann.code": "MALVINAS",
   // Hero
-  "hero.tagline": "Malos cantores",
   "hero.play": "Play video",
   "hero.pause": "Pause video",
   "hero.mute": "Mute",
   "hero.unmute": "Unmute",
+  "hero.volume": "Volume",
   // Novedades (show)
   "nov.eyebrow": "Next show",
   "nov.dateLocation": "October 30, 2026 · Buenos Aires, Argentina",

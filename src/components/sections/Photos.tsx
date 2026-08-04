@@ -11,19 +11,37 @@ import {
 import { PhotoLightbox } from "@/components/ui/PhotoLightbox";
 import { photos, photoColumns } from "@/data/photos";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useI18n } from "@/lib/i18n";
 import type { Photo } from "@/types";
 
 // Parallax por columna, a distinta velocidad.
 //
-// ⚠️ Estos números están calibrados contra el alto de la sección (`h-[400vh]`).
-// Las columnas miden ~5400px y el tramo de scroll que las mueve es
-// `0.75 * (altoSección - 1vh)`. Si el desplazamiento (alto × %) supera mucho ese
-// tramo, el contenido sube MÁS RÁPIDO que el dedo: con -70/-82% iba a 2-2.4× y se
-// sentía como que el scroll se trababa. Manteniéndolo en ~1.2-1.3× se siente un
-// parallax natural. Si tocás el alto de la sección o el nº de fotos, recalculá:
-//   velocidad = (altoColumna × pct) / (0.75 × (altoSección − 1vh))
-const COL_YRANGE: [string, string][] = [
+// ⚠️ Calibrado contra el alto de la sección (`h-[400vh]`) Y contra el ancho de la
+// columna — no son perillas independientes. El tramo de scroll que mueve las
+// columnas es `0.75 * (altoSección − 1vh)`. Hay dos límites, y hay que respetar
+// los dos:
+//
+//   1. VELOCIDAD = (altoColumna × pct) / (0.75 × (altoSección − 1vh)) ≲ 1.3
+//      Por encima de eso las fotos suben más rápido que el dedo y se siente como
+//      que el scroll se traba (con -70/-82% iba a 2-2.4×).
+//   2. pct ≤ (altoColumna − 1vh) / altoColumna
+//      Si te pasás, la columna se queda sin fotos y deja un hueco negro abajo.
+//
+// El límite (2) depende del viewport, y ahí está el porqué de los dos juegos de
+// valores: las columnas de desktop son ~2x más altas que las de mobile en
+// relación a la pantalla, así que aguantan mucho más recorrido (73% vs 57%).
+// Un único valor fijo no sirve: el de desktop deja hueco negro en mobile, y el de
+// mobile desperdicia desktop.
+//
+// Medido a 1150px de ancho de galería: columnas de ~3590px, velocidad 1.04-1.09 y
+// ~97% de cada columna recorrida (antes se recorría sólo el 65%).
+const COL_YRANGE_DESKTOP: [string, string][] = [
+  ["0%", "-70%"],
+  ["-2%", "-72%"],
+  ["0%", "-68%"],
+];
+const COL_YRANGE_MOBILE: [string, string][] = [
   ["0%", "-50%"],
   ["-2%", "-52%"],
   ["0%", "-46%"],
@@ -42,7 +60,9 @@ function Tile({ photo, onOpen }: { photo: Photo; onOpen: (p: Photo) => void }) {
         alt={photo.alt}
         width={photo.w}
         height={photo.h}
-        sizes="(max-width: 768px) 32vw, 30vw"
+        // La galería está capada a 1150px → la columna nunca pasa de ~360px.
+        // Sin este tope, en una pantalla ancha pedía imágenes de 640px al pedo.
+        sizes="(max-width: 768px) 32vw, (max-width: 1200px) 30vw, 380px"
         className="h-auto w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
       />
     </button>
@@ -52,6 +72,9 @@ function Tile({ photo, onOpen }: { photo: Photo; onOpen: (p: Photo) => void }) {
 export function Photos() {
   const { t } = useI18n();
   const reduced = usePrefersReducedMotion();
+  // Sólo elige valores de animación, no cambia el HTML → sin riesgo de hidratación.
+  const isDesktop = useMediaQuery("(min-width: 768px)");
+  const yRanges = isDesktop ? COL_YRANGE_DESKTOP : COL_YRANGE_MOBILE;
   const [openIndex, setOpenIndex] = useState<number | null>(null);
 
   const openPhoto = (p: Photo) => setOpenIndex(photos.findIndex((x) => x.id === p.id));
@@ -72,9 +95,9 @@ export function Photos() {
       ) : (
         <ContainerScroll className="mt-8 h-[400vh]">
           <ContainerSticky className="h-svh">
-            <GalleryContainer className="px-3 md:px-6">
+            <GalleryContainer className="mx-auto max-w-[1150px] px-3 md:px-6">
               {photoColumns.map((col, ci) => (
-                <GalleryCol key={ci} yRange={COL_YRANGE[ci]} className={ci === 1 ? "mt-[-14%]" : ""}>
+                <GalleryCol key={ci} yRange={yRanges[ci]} className={ci === 1 ? "mt-[-14%]" : ""}>
                   {col.map((p) => (
                     <Tile key={p.id} photo={p} onOpen={openPhoto} />
                   ))}

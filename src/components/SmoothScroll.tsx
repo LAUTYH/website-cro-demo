@@ -43,6 +43,25 @@ export function SmoothScroll() {
     gsap.ticker.add(onTick);
     gsap.ticker.lagSmoothing(0);
 
+    // Resincronizar Lenis después de cada `ScrollTrigger.refresh()`. NO es
+    // opcional: `refresh()` revierte el pin de la sección cinemática (el documento
+    // se acorta ~2900px), remide y lo vuelve a aplicar, escribiendo el scroll
+    // directo en la ventana. Lenis no se entera de nada de eso y quedan dos daños,
+    // los dos permanentes:
+    //   1. Su `limit` (que clampea el scroll con `clamp(0, target, limit)`) puede
+    //      quedar medido CON EL PIN REVERTIDO → te frena miles de px antes del
+    //      final. Su ResizeObserver propio no salva: tiene 250ms de debounce y el
+    //      refresh cambia el alto dos veces seguidas, reiniciándolo.
+    //   2. Su posición interna (`animatedScroll`) se desincroniza de la real. Su
+    //      `onNativeScroll` sólo corrige si `isScrolling` es false o "native" —
+    //      si venías scrolleando suave ("smooth"), la ignora.
+    // Síntoma: elegís una fecha en "¿Te vimos?" (la grilla suma ~800px de alto,
+    // dispara el refresh) y la rueda deja de bajar. `resize()` remide y reajusta
+    // `animatedScroll = targetScroll = actualScroll` de una; colgado del evento
+    // "refresh" garantiza que la última medición es con el pin ya aplicado.
+    const onRefresh = () => lenis.resize();
+    ScrollTrigger.addEventListener("refresh", onRefresh);
+
     // Anclas → desplazamiento animado. Delegado en document, así vale para el
     // nav, el footer y cualquier link nuevo sin tener que tocarlos.
     const onClick = (e: MouseEvent) => {
@@ -61,6 +80,7 @@ export function SmoothScroll() {
 
     return () => {
       document.removeEventListener("click", onClick);
+      ScrollTrigger.removeEventListener("refresh", onRefresh);
       gsap.ticker.remove(onTick);
       lenis.destroy();
       gsap.ticker.lagSmoothing(500, 33); // restaura el default de GSAP

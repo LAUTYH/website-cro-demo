@@ -49,14 +49,24 @@ routing beyond `/`.
   (there is **no Bio section** — it was removed on purpose: visitors already know
   the artist; don't reintroduce an "about" block). The subscribe dialog lives in
   `components/NewsletterModal.tsx`, which exports **`NewsletterProvider`** (wraps
-  the app in `layout.tsx`, inside `I18nProvider`) and **`useNewsletter()`**. It pops
-  on its own right on load (~150ms, one tick to not fight hydration) *and* the nav's
-  "Suscribirse" button reopens it via `useNewsletter().open()` — that button is a
-  `<button>`, not a link to `#registro`. Keep the provider above anything that calls
-  the hook.
+  the app in `layout.tsx`, inside `I18nProvider`) and **`useNewsletter()`**. It opens
+  **after the opening animation** (waits for the `INTRO_DONE` event + 600 ms, with a
+  6 s fallback) *and* the nav's "Suscribirse" button reopens it via
+  `useNewsletter().open()` — that button is a `<button>`, not a link to `#registro`.
+  Keep the provider above anything that calls the hook.
 - `src/components/hero/` — the hero portrait and WebGL backdrop (see below)
 - `src/hooks/usePrefersReducedMotion.ts` — media-query subscription via
-  `useSyncExternalStore`
+  `useSyncExternalStore`; `useMediaQuery.ts` is the generic version of the same
+  pattern. Both return `false` on the server, so use them to pick *animation
+  values*, never to decide which HTML renders (that would be a hydration mismatch).
+- `src/components/NoDrag.tsx` — kills native dragging of images and links
+  site-wide. **Two layers, both required**: `-webkit-user-drag: none` in
+  `globals.css` (WebKit-only — Firefox ignores it) *plus* a capture-phase
+  `dragstart` listener on `document` (covers Firefox, and any element added later
+  without anyone remembering a class). Mounted unconditionally in `layout.tsx` —
+  not gated on pointer type or reduced-motion. Nothing on the site uses native
+  drag & drop; sliders and the carousel swipe run on pointer events and are
+  unaffected.
 - `src/components/ui/Placeholder.tsx` — deterministic gradient blocks standing in
   for real imagery; the same `seed` always yields the same gradient, so server and
   client render identically. Swap for `next/image` when assets exist.
@@ -119,6 +129,23 @@ reduced-motion — mobile keeps native scroll (smoothing touch feels wrong and w
 risk the overflow fix). Lenis scrolls the real window, so pins/scrubs and the
 `ResizeObserver → refresh` in the cinematic keep working.
 
+**`ScrollTrigger.addEventListener("refresh", () => lenis.resize())` is required, not
+decorative.** `refresh()` reverts the cinematic pin (the document briefly loses the
+~2900px `.pin-spacer`), re-measures and re-pins, writing scroll straight to the
+window. Lenis sees none of it, and both halves of the damage are permanent:
+its `limit` — which hard-clamps via `clamp(0, target, limit)` — can end up measured
+*with the pin reverted*, and its internal `animatedScroll` desyncs from the real
+position (`onNativeScroll` only reconciles when `isScrolling` is `false`/`"native"`,
+so a smooth scroll in progress ignores the correction). Lenis's own ResizeObserver
+doesn't save you: 250 ms debounce, and a refresh changes the height twice in a row,
+restarting it. `lenis.resize()` re-measures *and* resets
+`animatedScroll = targetScroll = actualScroll`; hanging it off `"refresh"` guarantees
+the last measurement happens with the pin applied.
+> Symptom this fixes: pick a date in "¿Te vimos?" (the grid adds ~800 px, which
+> trips the cinematic's ResizeObserver → `refresh()`) and the wheel stops scrolling
+> down. Measured A/B: without the listener Lenis refuses the last 800 px; with it,
+> 0 px lost.
+
 It also **animates anchor links** (`#shows`, `#musica`, …): a delegated `click`
 listener on `document` intercepts `a[href^="#"]` and calls `lenis.scrollTo(target,
 { offset: -NAV_OFFSET })` — the offset keeps the fixed nav from covering the
@@ -157,11 +184,45 @@ ScrollTrigger teardown automatically.
 over it and the type on the left. It replaced a static cutout photo — that read as
 flat ("media chota"), the video is what gives the home its movement.
 
+**Two videos, one per screen shape.** The `<video>` carries two `<source>`s and the
+browser picks by `media` — *before* it requests anything:
+```html
+<source src="/hero/hero-loop.mp4"   media="(min-width: 768px)" type="video/mp4" />
+<source src="/hero/hero-mobile.mp4"                            type="video/mp4" />
+```
+- **Don't switch this to a JS-chosen `src`.** The server HTML would ship one src and
+  a phone would start pulling the 24 MB horizontal file before JS could correct it.
+  Verified: on a 425px viewport the page requests **zero** bytes of `hero-loop.mp4`.
+- **Desktop goes first and carries the `media`.** Order matters for browsers that
+  ignore `media` inside `<video>` (Firefox): they keep the first source, and a
+  mobile over-download beats a desktop showing the vertical clip stretched.
+- A `useEffect` in `Hero.tsx` is the safety net for that case *and* for crossing the
+  breakpoint live (source selection only runs once, so rotating a phone wouldn't
+  re-pick). ⚠️ **It must read `matchMedia` live, not a `useMediaQuery` value** — the
+  hook returns `false` through the hydration render, and using it there made the
+  effect overwrite the browser's correct mobile pick with the desktop file. That bug
+  was real and measured; don't reintroduce it.
+- **The poster is CSS (`.hero-poster` in `globals.css`), not the `poster`
+  attribute.** `poster` is a single value, and choosing it in JS lands after first
+  paint — a phone flashed the horizontal framing on the most important frame of the
+  site. The media query also means the unused poster is never downloaded. It doubles
+  as the reduced-motion still, so no `next/image` is needed here any more.
+
 Assets in `/public/hero/`:
-- **`hero-loop.mp4` (~3.8 MB)** — what the page actually plays: an 18 s cut
-  (`-ss 68`) of the aftermovie, re-encoded with ffmpeg (`crf 28`, 720p,
-  **with audio**, `+faststart`). It **must keep its audio track**: the hero has a
-  sound toggle, so re-encoding it with `-an` would silently break that control.
+- **`hero-mobile.mp4` (7.6 MB)** — vertical **720×1280**, 31 s, served under 768px.
+  A 16:9 clip in a tall viewport was cropped to almost nothing by `object-cover`.
+  Keeps its audio track, same as the desktop cut — the sound controls are shared.
+  Its first frame is `hero-mobile-poster.jpg`.
+- **`hero-loop.mp4` (24 MB)** — the **full 90 s aftermovie at original quality**:
+  produced with `-c copy` (no re-encode) + `+faststart`, so it streams progressively.
+  It **must keep its audio track**: the hero has sound controls, so exporting with
+  `-an` would silently break them.
+  > ⚠️ **Don't "optimize" this by re-encoding.** The source is already compressed
+  > (2171 kb/s); encoding it at visually-lossless settings makes it *bigger*
+  > (measured: crf 21 → 33 MB, crf 23 → 28 MB, crf 25 → 24 MB, all for the same
+  > 24 MB source). Earlier cuts at `crf 28/32` were visibly soft — that was the
+  > "se ve con poca calidad" complaint. If the 24 MB ever has to come down, shorten
+  > the clip with `-c copy` rather than lowering quality.
 - **`hero-poster.jpg`** — the loop's *first* frame, so `poster` → video has no jump.
 - **`video-hero.mp4` (25 MB)** — the untouched original the user dropped in. It is
   **not referenced**; never point the hero at it, it stalls first paint. Kept only
@@ -169,32 +230,64 @@ Assets in `/public/hero/`:
   size matters).
 
 The `<video>` is `muted + loop + playsInline + autoPlay` — all four are required for
-iOS autoplay. Under `prefers-reduced-motion` the video isn't rendered at all; the
-poster shows via `next/image` instead.
+iOS autoplay. Under `prefers-reduced-motion` the video isn't rendered at all and the
+`.hero-poster` background is what shows.
 
-**Player controls** (bottom-right, hidden under reduced-motion): play/pause and
-sound on/off, driven by `videoRef` with `muted`/`playing` state. It **must start
-muted** — browsers block autoplay with sound, so audio can only be enabled by a
-user gesture; don't "fix" this by dropping `muted` from the tag, that would stop
-the video from autoplaying at all. Labels live in i18n (`hero.play/pause/mute/unmute`).
+**Player controls** (bottom-right, hidden under reduced-motion): play/pause, sound
+on/off and a **volume slider**, driven by `videoRef` with `muted`/`playing`/`volume`
+state. The slider and the button stay in sync: dragging above 0 unmutes, dragging to
+0 mutes, and the button restores the last chosen volume (never 0). It **must start
+muted** — browsers block autoplay with sound, so audio can only be enabled by a user
+gesture; don't "fix" this by dropping `muted` from the tag, that would stop the video
+from autoplaying at all. Labels live in i18n (`hero.play/pause/mute/unmute/volume`).
 
 Layers, back to front: `.hero-media` (video, animated) → dark wash `bg-bg/45` +
-radial vignette → `HeroCanvas overlay` (bats, `z-[1]`, 70% opacity) → top/bottom
-scrims (`z-[2]`) → `.hero-type` (`z-10`).
-- **`HeroCanvas` takes an `overlay` prop.** With it, it drops its own `bg-bg` and
-  gradients so the video shows through; without it, it paints its own black +
-  glow. If you put the bats over anything, pass `overlay`.
+radial vignette → top/bottom scrims (`z-[2]`).
+- **The WebGL bat swarm used to sit over the video and was removed on request.**
+  Nothing renders `HeroCanvas` any more — the hero is just the video. Don't hang it
+  back on.
 - The wash + vignette are load-bearing: the raw footage has stage lights bright
   enough to swallow white type. The type also carries a `drop-shadow`.
 - `Nav` text is **light always** (`text-fg`); the top scrim keeps it legible.
 - The **nav brand is the logo**, not text: `/public/cro-logo.png` (the iconic bat +
   halo "c.r.o", black on transparent) rendered white via
   `[filter:brightness(0)_invert(1)]` — theme-independent, and it echoes the bats.
-- Tagline is `t("hero.tagline")` = "Malos cantores". There is **no scroll cue**.
+- **No text sits on the video.** The big "C.R.O" and the "Malos cantores" tagline
+  were both removed on request; the name is delivered by the opening animation
+  instead. The hero keeps an `sr-only` `<h1>` for document structure. There is no
+  scroll cue either.
 
-> Superseded, unused: `hero/HeroPortrait.tsx` and everything in `public/portada/`
-> except the video (`cro-png-sin-fondo.png`, `cro-hero.png`, `hero.jpg`). `hero.jpg`
-> once forced a whole light-hero era (light veil, black nav text) — don't go back.
+### Opening (`components/HeroIntro.tsx`)
+
+Just a **fade in**: a black veil that holds 0.45 s and then fades out over 1.8 s
+(`power2.inOut`). Nothing else. The hold + the long fade are what make it read as an
+opening rather than a blink — the first, shorter version was asked to be made more
+present.
+
+> The hero's entry zoom (`Hero.tsx`, timeline 1) carries a matching `delay: 0.5` so
+> it plays *through* the fade instead of finishing behind the veil. Retime one and
+> you have to retime the other.
+
+> A more elaborate intro (logo + red glow + light sweep + zoom toward the camera)
+> was built and **rejected on sight** — the user wanted only the fade. Don't
+> reintroduce it.
+
+- On finish it fires **`INTRO_DONE` (`cro:intro-done`) on `window`**; the subscribe
+  dialog listens for it so it never lands on top of the fade.
+- **Two independent safety nets, both required.** The intro has a 4 s `setTimeout`
+  that force-finishes it, and `NewsletterProvider` has its own 6 s fallback. Reason:
+  browsers freeze `requestAnimationFrame` in background tabs, so a page opened in a
+  background tab (very common — "open link in new tab" from an email) would leave
+  the black veil covering the site forever. Don't remove them.
+- Under `prefers-reduced-motion` nothing renders and the event fires immediately.
+
+> Deleted in the pre-deploy cleanup: `hero/HeroPortrait.tsx`, `icons/dsp.tsx`, the
+> `Dsp`/`DspLinks`/`BioContent`/`Milestone` types, `site.heroImage` + `site.tagline`,
+> and the unused source videos/images (`hero/video-hero.mp4`,
+> `portada/video-novedades.mp4`, `store-video/video-store.mp4`,
+> `portada/cro-png-sin-fondo.png`, `cro-hero.png`, `hero.jpg`) — 37 MB, `public/`
+> went 101 MB → 64 MB. All recoverable from git history. `hero.jpg` once forced a
+> whole light-hero era (light veil, black nav text) — don't go back.
 
 Two GSAP timelines in `sections/Hero.tsx`:
 1. **Intro** — a slow zoom-in on the video (scale 1.12 → 1 over 2.6s), type
@@ -216,10 +309,17 @@ Two bugs cost real time here. Both are easy to reintroduce:
 Also: `document.fonts.ready` triggers a `ScrollTrigger.refresh()`, because the
 fonts load async and shift the layout after the triggers are measured.
 
-### Hero WebGL bat swarm
+### Hero WebGL bat swarm — DELETED
+
+> ⚠️ **This is gone from the repo.** The swarm was taken off the hero on request,
+> which orphaned the whole chain, so `HeroCanvas.tsx`, `hero/HeroScene.tsx`,
+> `hero/ParticleField.tsx` **and the `three` / `@react-three/fiber` / `@types/three`
+> dependencies were removed**. The site no longer renders a single `<canvas>`
+> (verified). Recover it from git history if it ever comes back — the notes below
+> are kept because they cost real debugging time and would be re-paid from scratch.
 
 `HeroCanvas.tsx` → `hero/HeroScene.tsx` → `hero/ParticleField.tsx` (Three.js +
-React Three Fiber). This is the hero backdrop: a swarm of ~80 little bats
+React Three Fiber). This was the hero backdrop: a swarm of ~80 little bats
 (`murciélagos`) drifting behind the cutout figure. It was orphaned for a while
 (when a full-bleed opaque photo hid it); the transparent cutout brought it back
 and repurposed the point field from dust into bats.
@@ -434,6 +534,15 @@ profiles; icons are inline SVG in `components/icons/social.tsx` (+ the shared
 `SpotifyMark`), mapped by `key` — add a platform by extending `SocialKey`, the
 `socials` array and `SOCIAL_ICON`.
 
+### Search engines: blocked on purpose
+
+This is an **unofficial demo of a real artist**, so it must not be indexed — it
+would show up searching "C.R.O" next to the real thing. Two layers, they cover
+different moments: `robots: { index: false, … }` in `layout.tsx`'s `metadata` (the
+meta tag, for a crawler already on the page) and `app/robots.ts` → `/robots.txt`
+(asking it not to come). **Don't remove either while this is a mockup.** If it ever
+becomes official, delete `robots.ts` and drop the `robots` key.
+
 ## Content constraints
 
 There is no bio data module any more (`bio.ts` was deleted with the Bio section).
@@ -459,18 +568,30 @@ centered photo, prev/next + ← →/Esc, a thumbnail filmstrip that centers the 
 one, counter) with a **Descargar** button that links to the *original* file in
 `/public/fotos` (`download` attr, full quality). It's a static fixed overlay (z-95,
 above nav, below the custom cursor) so it renders fine — unlike the scroll gallery.
-⚠️ **`COL_YRANGE` is calibrated against the section height (`h-[400vh]`) — they are
-not independent knobs.** The columns are ~5400px tall and the scroll that moves
-them is only `0.75 × (sectionHeight − 1vh)`. If `height × pct` is much larger than
-that, the photos travel *faster than the pointer*: at the original `-70/-82%` they
-moved at **2–2.4×**, which reads as "the scroll is stuck / not responding" (the page
-does keep scrolling — it's the sticky viewport not changing in a way that matches
-your hand). Keep it near **1.2–1.3×**:
-> `speed = (columnHeight × pct) / (0.75 × (sectionHeight − 1vh))`
-Also keep `height × pct` below `columnHeight − 1vh`, or the column runs past its
-end and leaves a black gap. Trade-off at the current numbers: ~65% of each column
-is traversed; showing more would need a much taller section or shorter columns
-(e.g. 4 columns instead of 3).
+**The gallery is capped at `max-w-[1150px]`, and that cap is functional, not
+cosmetic.** Full-bleed, a third of a wide screen is a ~680px column → ~735px-tall
+tiles in a ~970px viewport → **1.3 tiles visible at a time**, so you never saw a
+whole photo, only slices ("se cortaron las fotos en Desktop"). Mobile was always
+fine because its columns are ~170px → ~4 tiles visible. At 1150px the desktop
+column is ~360px and **2.6 tiles** are visible.
+
+⚠️ **`COL_YRANGE` is calibrated against both the section height (`h-[400vh]`) and
+the column width — none of the three are independent knobs.** The scroll that moves
+the columns is `0.75 × (sectionHeight − 1vh)`. Two limits, both mandatory:
+1. `speed = (columnHeight × pct) / (0.75 × (sectionHeight − 1vh))` must stay **≲1.3**.
+   Above that the photos travel *faster than the pointer*: the original `-70/-82%`
+   ran at **2–2.4×**, which reads as "the scroll is stuck" (the page is scrolling —
+   it's the sticky viewport not moving in a way that matches your hand).
+2. `pct ≤ (columnHeight − 1vh) / columnHeight`, or the column runs out and leaves a
+   **black gap** below it.
+
+Limit 2 depends on the viewport, which is why there are **two sets of ranges**
+(`COL_YRANGE_DESKTOP` / `COL_YRANGE_MOBILE`, picked with `useMediaQuery`
+`(min-width: 768px)`). Desktop columns tolerate 73% of travel, mobile only 57% — one
+hardcoded value can't serve both: the desktop figure leaves a black gap on mobile,
+the mobile figure wastes desktop. Measured after the width cap: speed 1.04–1.12 and
+**95–99% of each column traversed** (it used to be 65%, i.e. a third of the photos
+never appeared), 0px of gap on either breakpoint.
 
 > Verification caveat: this + the cinematic pin are scroll-driven; the automation
 > browser here would not **paint** them for screenshots (DOM state was correct:

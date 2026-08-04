@@ -1,7 +1,3 @@
-export type Dsp = "spotify" | "youtube" | "apple" | "amazon" | "tidal";
-
-export type DspLinks = Partial<Record<Dsp, string>>;
-
 export interface NavItem {
   /** Clave de traducción (nav.<key>); reemplaza al label fijo. */
   key: string;
@@ -18,9 +14,6 @@ export interface Social {
 
 export interface SiteConfig {
   artist: string;
-  tagline: string;
-  /** Retrato del hero. null = se dibuja la silueta de relleno. */
-  heroImage: string | null;
   nav: NavItem[];
   cta: { href: string };
   socials: Social[];
@@ -28,17 +21,6 @@ export interface SiteConfig {
   /** `line` es el texto en español; `lineEn` es su traducción (opcional: si falta,
    *  se muestra `line` en ambos idiomas). */
   credits: { line: string; lineEn?: string; href?: string }[];
-}
-
-export interface Milestone {
-  stat: string;
-  label: string;
-}
-
-export interface BioContent {
-  heading: string;
-  paragraphs: string[];
-  milestones: Milestone[];
 }
 
 export type ShowStatus = "tickets" | "sold_out" | "past";

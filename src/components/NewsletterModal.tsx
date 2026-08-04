@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "@/lib/i18n";
+import { INTRO_DONE } from "@/components/HeroIntro";
 
 /**
  * Alerta de suscripción.
@@ -24,9 +25,23 @@ export function NewsletterProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
-    // Apenas inicia (un tick para no romper la hidratación).
-    const t = setTimeout(() => setIsOpen(true), 150);
-    return () => clearTimeout(t);
+    // Espera a que termine la animación de apertura (`HeroIntro`) para no pisarla.
+    // El `setTimeout` es la red de seguridad: si por lo que sea el evento no llega
+    // (la intro no se montó, falló, etc.), la alerta aparece igual.
+    let fallback = 0;
+    const open = () => {
+      clearTimeout(fallback);
+      setIsOpen(true);
+    };
+    const onIntroDone = () => setTimeout(open, 600); // un respiro tras la intro
+
+    window.addEventListener(INTRO_DONE, onIntroDone, { once: true });
+    fallback = window.setTimeout(open, 6000);
+
+    return () => {
+      window.removeEventListener(INTRO_DONE, onIntroDone);
+      clearTimeout(fallback);
+    };
   }, []);
 
   return (
