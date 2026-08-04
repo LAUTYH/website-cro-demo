@@ -94,10 +94,35 @@ with a `{n}` var). `MONTHS` is exported per-locale for date formatting.
 - Adding a string: add the key to **both** `es` and `en`, then `t("...")` in the
   component (make it `"use client"` if it wasn't).
 
+### Favicon (`src/app/icon.svg`)
+
+The C.R.O logo, **black under a light theme and white under a dark one**, so it
+reads in the tab either way. It ships as an SVG holding **two base64 PNGs** with a
+`prefers-color-scheme` block flipping `display` between them.
+
+> ⚠️ The obvious smaller version — one black PNG plus `filter: invert(1)` in dark
+> mode — **does not work**: Chrome's favicon renderer ignores the filter and the
+> logo came out black on the dark tab bar, i.e. invisible. Toggling `display` does
+> work (verified in the engine, both branches). Don't "optimize" it back.
+
+The white PNG is the black one inverted with the alpha left alone:
+`ffmpeg -i logo-negro.png -vf negate -y logo-blanco.png`. Next's default
+`favicon.ico` was deleted — it was still the scaffold's Next.js mark. Note browsers
+cache favicons hard; a plain reload often won't show a change.
+
 ### Design tokens
 
 Defined once in `src/app/globals.css` under Tailwind v4's `@theme`. The site is
-dark-only — do not add `prefers-color-scheme` branches. `--color-accent` is the
+dark-only — do not add `prefers-color-scheme` branches.
+
+**`color-scheme: dark` is set in two places and both are needed**: on `html` in
+`globals.css`, and as `colorScheme` in the `viewport` export of `layout.tsx`. The
+site's own colours were always fixed, but the widgets the *browser* draws are not:
+the `<select>` dropdown in "¿Te vimos?", scrollbars, the hero volume slider and the
+newsletter e-mail field followed the OS theme and turned up light for anyone running
+a light system. `themeColor: "#000000"` goes with it so mobile browser chrome
+doesn't leave a white band above the page. (The favicon is the deliberate exception
+— it *should* follow the user's theme.) `--color-accent` is the
 single brand color; changing it re-skins the site. It is **red `#e50914`** (it used
 to be an orange `#e5471b` — the site should read red, never orange). A handful of
 gradients/glows hardcode it as `rgba(229,9,20,…)` (globals cursor glow, HeroCanvas,

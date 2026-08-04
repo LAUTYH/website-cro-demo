@@ -21,6 +21,16 @@ html {
   /* Nav fijo (~5rem) + AnnouncementBar (h-9 = 2.25rem): sin esto las anclas
      dejan la sección tapada debajo de ambos. */
   scroll-padding-top: 7.25rem;
+
+  /* El sitio es oscuro SIEMPRE, tenga el usuario el sistema en claro o en oscuro.
+     Los colores propios ya son fijos, pero lo que dibuja el NAVEGADOR (no el CSS)
+     sigue al tema del sistema: la lista desplegable del <select> de "¿Te vimos?",
+     las barras de scroll, el slider de volumen del hero y el campo de mail del
+     newsletter. Con el sistema en claro esos aparecían blancos y desentonaban.
+     `color-scheme: dark` los fuerza a la variante oscura. Va acompañado del
+     `colorScheme` del `viewport` en layout.tsx. NO agregues ramas de
+     `prefers-color-scheme` en este archivo. */
+  color-scheme: dark;
 }
 
 /* En touch no corre Lenis (ver SmoothScroll), así que el desplazamiento suave de

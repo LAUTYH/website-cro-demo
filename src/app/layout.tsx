@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Archivo, Archivo_Black } from "next/font/google";
 import "./globals.css";
 import { I18nProvider } from "@/lib/i18n";
@@ -34,6 +34,20 @@ export const metadata: Metadata = {
     nocache: true,
     googleBot: { index: false, follow: false },
   },
+};
+
+/**
+ * El sitio es oscuro siempre, no sigue la preferencia del sistema.
+ *
+ * `colorScheme: "dark"` avisa al navegador para que sus propios controles (menús
+ * de <select>, scrollbars, inputs) se dibujen oscuros aunque el usuario tenga el
+ * sistema en claro — el equivalente en CSS está en `globals.css` (`color-scheme`).
+ * `themeColor` pinta la barra del navegador en mobile del negro del sitio, así no
+ * queda una franja blanca arriba.
+ */
+export const viewport: Viewport = {
+  colorScheme: "dark",
+  themeColor: "#000000",
 };
 
 export default function RootLayout({
